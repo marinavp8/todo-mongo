@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: todo
+resources:
+  - mongodb.yaml
+  - todo.yaml
+# El código viaja en un ConfigMap: cualquier cambio en server.js/index.html cambia el hash del
+# ConfigMap y Kubernetes reinicia los pods solo.
+configMapGenerator:
+  - name: todo-src
+    files:
+      - server.js
+      - index.html
+      - package.json

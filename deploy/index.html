@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lista de tareas</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 540px; margin: 2rem auto; padding: 0 1rem; color: #1b2430; }
+  h1 { margin-bottom: .2rem; }
+  small { color: #667; }
+  form { display: flex; gap: .5rem; margin: 1rem 0; }
+  input[type=text] { flex: 1; padding: .55rem; font-size: 1rem; border: 1px solid #bbc; border-radius: 6px; }
+  button { padding: .5rem .9rem; border: 0; border-radius: 6px; background: #2457d6; color: #fff; cursor: pointer; }
+  ul { list-style: none; padding: 0; }
+  li { display: flex; align-items: center; gap: .6rem; padding: .5rem 0; border-bottom: 1px solid #e3e6ee; }
+  li.done span { text-decoration: line-through; color: #889; }
+  li span { flex: 1; }
+  li button { background: #c0392b; padding: .25rem .6rem; }
+</style>
+</head>
+<body>
+<h1>Lista de tareas</h1>
+<small>Atendido por el pod: <b id="pod">…</b></small>
+<form id="f"><input id="t" type="text" placeholder="Nueva tarea" autocomplete="off" required><button>Añadir</button></form>
+<ul id="list"></ul>
+<script>
+const $ = (id) => document.getElementById(id);
+async function load() {
+  const r = await (await fetch('/api/todos')).json();
+  $('pod').textContent = r.pod;
+  $('list').innerHTML = '';
+  for (const t of r.items) {
+    const li = document.createElement('li');
+    if (t.done) li.className = 'done';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = t.done;
+    cb.onchange = async () => { await fetch('/api/todos/' + t.id, { method: 'PUT', body: JSON.stringify({ done: cb.checked }) }); load(); };
+    const sp = document.createElement('span'); sp.textContent = t.title;
+    const del = document.createElement('button'); del.textContent = 'Borrar';
+    del.onclick = async () => { await fetch('/api/todos/' + t.id, { method: 'DELETE' }); load(); };
+    li.append(cb, sp, del);
+    $('list').append(li);
+  }
+}
+$('f').onsubmit = async (e) => {
+  e.preventDefault();
+  await fetch('/api/todos', { method: 'POST', body: JSON.stringify({ title: $('t').value }) });
+  $('t').value = '';
+  load();
+};
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Application de Argo CD: vigila la carpeta deploy/ de este repo y la mantiene aplicada en el cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: todo-mongo
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/marinavp8/todo-mongo.git
+    targetRevision: main
+    path: deploy
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: todo
+  syncPolicy:
+    automated:
+      prune: true      # lo que se borra de git se borra del cluster
+      selfHeal: true   # lo que se cambia a mano en el cluster se revierte
+    syncOptions: [CreateNamespace=true]

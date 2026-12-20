@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: todo
+  labels: { app: todo }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: todo }
+  template:
+    metadata:
+      labels: { app: todo }
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: todo }
+      # Instala el driver de MongoDB en un volumen compartido; así solo hacen falta imágenes públicas
+      initContainers:
+        - name: deps
+          image: node:20-alpine
+          command: ["sh", "-c", "cp /src/package.json /app/ && cd /app && npm install --omit=dev --no-audit --no-fund"]
+          volumeMounts:
+            - { name: src, mountPath: /src }
+            - { name: app, mountPath: /app }
+      containers:
+        - name: todo
+          image: node:20-alpine
+          command: ["node", "/src/server.js"]
+          env:
+            - { name: NODE_PATH, value: /app/node_modules }
+            - { name: MONGO_URL, value: "mongodb://mongodb:27017" }
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          readinessProbe:
+            httpGet: { path: /readyz, port: 8080 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - { name: src, mountPath: /src }
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: src
+          configMap: { name: todo-src }
+        - name: app
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo
+spec:
+  selector: { app: todo }
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: todo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: todo }
+---
+# Sin host: Traefik lo sirve por la IP del LoadBalancer
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: todo
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: todo
+                port: { number: 80 }
